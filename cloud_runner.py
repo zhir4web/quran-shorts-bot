@@ -352,6 +352,36 @@ def validate_verse_catalog(data):
         raise ValueError('Invalid chapter-reciter allow/block lists')
     if set(allowed or []) & set(blocked) or set(chapter_allowed) & set(chapter_blocked):
         raise ValueError('Reciter allow and block lists must be unique and disjoint')
+
+    # API availability and an allowlist do not establish recording rights.
+    # Publishing requires a manually verified, written permission record.
+    if data.get('reciter_rights_gate') is not True:
+        raise ValueError('Explicit reciter-rights approval gate must be enabled')
+    approvals = data.get('reciter_rights_approvals')
+    if not isinstance(approvals, list):
+        raise ValueError('Explicit reciter-rights approval records are required')
+    seen_approvals = set()
+    for approval in approvals:
+        if not isinstance(approval, dict):
+            raise ValueError('Invalid reciter-rights approval record')
+        source = approval.get('source')
+        reciter_id = approval.get('reciter_id')
+        rights_holder = approval.get('rights_holder')
+        reference = approval.get('permission_reference')
+        platforms = approval.get('platforms')
+        if (source not in ('ayah_by_ayah', 'chapter_recitations') or
+                isinstance(reciter_id, bool) or not isinstance(reciter_id, int) or reciter_id <= 0 or
+                not isinstance(rights_holder, str) or not rights_holder.strip() or
+                not isinstance(reference, str) or not reference.strip() or
+                approval.get('permission_verified') is not True or
+                not isinstance(platforms, list) or not platforms or
+                any(value not in ('youtube', 'tiktok') for value in platforms) or
+                len(set(platforms)) != len(platforms)):
+            raise ValueError('Each approved reciter needs verified written permission and platform scope')
+        key = (source, reciter_id)
+        if key in seen_approvals:
+            raise ValueError('Duplicate reciter-rights approval record')
+        seen_approvals.add(key)
     if ((set(proposed) & (set(allowed or []) | set(blocked))) or
             (set(chapter_proposed) & (set(chapter_allowed) | set(chapter_blocked)))):
         raise ValueError('Reciter review proposals must be separate from allow/block lists')
@@ -410,6 +440,17 @@ def _is_tajwid_reciter(reciter, catalog):
 def _reciter_key(reciter):
     source = reciter.get('reciter_source') or 'ayah_by_ayah'
     return f"{source}:{reciter.get('id', reciter.get('reciter_id'))}"
+
+
+def _rights_approved_reciter_ids(catalog, source, platform):
+    """Return IDs with explicit, manually verified permission for this platform."""
+    if catalog.get('reciter_rights_gate') is not True:
+        return None
+    return {
+        row['reciter_id'] for row in catalog.get('reciter_rights_approvals', [])
+        if row.get('source') == source and row.get('permission_verified') is True
+        and platform in row.get('platforms', [])
+    }
 
 
 def _reciter_order(reciters, jobs, position, catalog, performance_history=None):
@@ -537,6 +578,8 @@ def chapter_reciter_entry_for_position(catalog, jobs, position, performance_hist
     print('Loading Quran Foundation chapter-reciter and timing metadata...', flush=True)
     allowed = set(catalog['allowed_chapter_reciter_ids'])
     blocked = set(catalog.get('blocked_chapter_reciter_ids', []))
+    rights_approved = _rights_approved_reciter_ids(
+        catalog, 'chapter_recitations', platform)
     english_rows = get_json(
         quran_foundation_api.api_url('resources/chapter_reciters'), {'language': 'en'}
     ).get('reciters', [])
@@ -552,7 +595,8 @@ def chapter_reciter_entry_for_position(catalog, jobs, position, performance_hist
     reciters = []
     for row in english_rows:
         reciter_id = row.get('id')
-        if reciter_id not in allowed or reciter_id in blocked:
+        if (reciter_id not in allowed or reciter_id in blocked or
+                (rights_approved is not None and reciter_id not in rights_approved)):
             continue
         style = row.get('style') or {}
         if isinstance(style, dict):
@@ -754,7 +798,12 @@ def verse_entry_for_position(catalog, jobs, position, performance_history=None,
     chapters = get_json(quran_foundation_api.api_url('chapters'), {'language': 'en'}).get('chapters', [])
     allowed = set(catalog['allowed_reciter_ids'])
     blocked = set(catalog.get('blocked_reciter_ids', []))
-    english = [row for row in english if row.get('id') in allowed and row.get('id') not in blocked]
+    rights_approved = _rights_approved_reciter_ids(catalog, 'ayah_by_ayah', platform)
+    english = [
+        row for row in english
+        if row.get('id') in allowed and row.get('id') not in blocked and
+        (rights_approved is None or row.get('id') in rights_approved)
+    ]
     if not english or not chapters:
         raise RuntimeError('Quran Foundation catalog is temporarily empty')
     arabic_names = {row['id']: row.get('translated_name', {}).get('name') for row in arabic}
