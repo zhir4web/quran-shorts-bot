@@ -2011,7 +2011,10 @@ def check_upload_restrictions(service, ledger, catalog):
             reciter_id = int(row['reciter_id'])
             # A user deletion or encoding failure is not evidence against
             # every recording by that reciter.
-            block = reason == 'copyright' or reason.startswith('region ')
+            # YouTube may report a rejected upload as either copyright or claim.
+            # Ordinary Content ID claims that leave a video processed are not
+            # exposed by the standard Data API; those require manual review.
+            block = reason in {'copyright', 'claim'} or reason.startswith('region ')
             if block:
                 reciter_source = row.get('reciter_source') or 'ayah_by_ayah'
                 if reciter_source == 'chapter_recitations':
