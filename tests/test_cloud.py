@@ -1052,6 +1052,20 @@ class CloudTests(unittest.TestCase):
         self.ledger.block_reciter.assert_called_once_with(catalog, 12)
         self.assertEqual(self.ledger.data['jobs']['job']['safety_incident']['video_id'], 'blocked-video')
 
+    def test_claim_rejection_blocks_reciter_and_records_incident(self):
+        self.ledger.data['jobs'] = {'job': {'status': 'uploaded', 'video_id': 'claim-video',
+                                                   'reciter_id': 19,
+                                                   'reciter_source': 'chapter_recitations'}}
+        self.service.videos.return_value.list.return_value.execute.return_value = {
+            'items': [{'id': 'claim-video', 'status': {'uploadStatus': 'rejected',
+                                                       'rejectionReason': 'claim'},
+                       'contentDetails': {}}]}
+        catalog = {'allowed_chapter_reciter_ids': [19], 'blocked_chapter_reciter_ids': []}
+        incidents = cloud.check_upload_restrictions(self.service, self.ledger, catalog)
+        self.assertEqual(incidents[0]['reason'], 'claim')
+        self.ledger.block_reciter.assert_called_once_with(catalog, 19, 'chapter_recitations')
+        self.assertTrue(self.ledger.data['jobs']['job']['safety_incident']['reciter_blocked'])
+
     def test_failed_comment_never_breaks_completed_upload(self):
         with patch.object(bot, 'post_cta_comment', return_value=(4, False)):
             self.execute()
