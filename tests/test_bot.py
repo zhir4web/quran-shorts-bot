@@ -177,6 +177,63 @@ class PipelineTests(unittest.TestCase):
 
 
 class MediaTests(unittest.TestCase):
+    def test_character_overlay_requires_compose_and_nonempty_path(self):
+        job = item()
+        job["character_overlay"] = "assets/character/zhir_muslim_3d.png"
+        with tempfile.TemporaryDirectory() as temp:
+            queue = Path(temp) / "queue.json"
+            bot.atomic_json(queue, {"items": [job]})
+            self.assertEqual(bot.load_queue(queue)[0]["character_overlay"],
+                             "assets/character/zhir_muslim_3d.png")
+            job["mode"] = "video"
+            bot.atomic_json(queue, {"items": [job]})
+            with self.assertRaisesRegex(ValueError, "requires compose mode"):
+                bot.load_queue(queue)
+
+    def test_character_overlay_missing_asset_fails_before_render(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            (base / "audio.wav").write_bytes(b"audio")
+            (base / "background.png").write_bytes(b"placeholder")
+            job = item()
+            job.update(character_overlay="missing-character.png")
+            with patch.object(bot, "run_media") as media:
+                with self.assertRaisesRegex(FileNotFoundError, "Character overlay missing"):
+                    bot.render(job, base, base / "missing-character")
+            media.assert_not_called()
+
+    def test_character_overlay_is_composited_over_reviewed_video(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            (base / "audio.wav").write_bytes(b"audio")
+            background = base / "background.mp4"
+            background.write_bytes(b"video")
+            card = base / "card.png"
+            card.write_bytes(b"card")
+            character = base / "character.png"
+            character.write_bytes(b"transparent-character")
+            job = item()
+            job.update(duration=30, background=str(card), background_video=str(background),
+                       background_motion="real_video", background_orientation="portrait",
+                       character_overlay=str(character))
+            captured = {}
+
+            def fake_media(args):
+                captured["args"] = args
+                Path(args[-1]).write_bytes(b"rendered")
+
+            with patch.object(bot, "validate_background_source"), \
+                 patch.object(bot, "run_media", side_effect=fake_media), \
+                 patch.object(bot, "validate_video"), \
+                 patch.object(bot, "validate_visible_motion"):
+                bot.render(job, base, base / "character-render")
+
+            args = captured["args"]
+            graph = args[args.index("-filter_complex") + 1]
+            self.assertIn("[3:v]format=rgba,scale=-1:1320:flags=lanczos[character]", graph)
+            self.assertIn("overlay=(W-w)/2:H-h-70", graph)
+            self.assertIn("[withcharacter]", graph)
+            self.assertEqual(args[args.index("-map") + 3], "2:a:0")
     def test_real_video_render_uses_full_bleed_portrait_crop_and_persistent_card(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
