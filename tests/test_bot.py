@@ -177,6 +177,30 @@ class PipelineTests(unittest.TestCase):
 
 
 class MediaTests(unittest.TestCase):
+    def test_character_overlay_requires_compose_and_nonempty_path(self):
+        job = item()
+        job["character_overlay"] = "assets/character/zhir_muslim_3d.png"
+        with tempfile.TemporaryDirectory() as temp:
+            queue = Path(temp) / "queue.json"
+            bot.atomic_json(queue, {"items": [job]})
+            self.assertEqual(bot.load_queue(queue)[0]["character_overlay"],
+                             "assets/character/zhir_muslim_3d.png")
+            job["mode"] = "video"
+            bot.atomic_json(queue, {"items": [job]})
+            with self.assertRaisesRegex(ValueError, "requires compose mode"):
+                bot.load_queue(queue)
+
+    def test_character_overlay_missing_asset_fails_before_render(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            (base / "audio.wav").write_bytes(b"audio")
+            (base / "background.png").write_bytes(b"placeholder")
+            job = item()
+            job.update(character_overlay="missing-character.png")
+            with patch.object(bot, "run_media") as media:
+                with self.assertRaisesRegex(FileNotFoundError, "Character overlay missing"):
+                    bot.render(job, base, base / "missing-character")
+            media.assert_not_called()
     def test_real_video_render_uses_full_bleed_portrait_crop_and_persistent_card(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
