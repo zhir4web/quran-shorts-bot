@@ -102,6 +102,8 @@ def load_queue(path):
                 raise ValueError(f"{key}: character_overlay must be an image path")
             if item["mode"] != "compose":
                 raise ValueError(f"{key}: character_overlay requires compose mode")
+            if item.get("motion_overlay") or item.get("background_motion") in ("calm_rain", "premium_motion"):
+                raise ValueError(f"{key}: character_overlay cannot be combined with synthetic motion")
         if item.get("background_motion") not in (None, "calm_rain", "premium_motion", "real_video"):
             raise ValueError(f"{key}: unsupported background motion")
         if item.get("background_video") is not None:
@@ -431,7 +433,6 @@ def render(item, base, folder):
             if not character.is_file():
                 raise FileNotFoundError(f"Character overlay missing: {character}")
             inputs += ["-loop", "1", "-framerate", "30", "-i", str(character)]
-            character_index = len(inputs)  # input index is assigned below after building the input list
         mapping = ["-map", "0:v:0", "-map", "1:a:0"]
         if item.get("motion_overlay"):
             overlay = (base / item["motion_overlay"]).resolve()
