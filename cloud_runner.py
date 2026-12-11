@@ -1792,6 +1792,11 @@ def item_for(entry, source, background, motion_overlay=None, background_video=No
             'cta_description_variant': cta_index,
             'attribution': entry['attribution'], 'rights': entry['rights'],
             'rights_confirmed': True, 'made_for_kids': False}
+    if catalog.get('character_overlay_enabled') is True:
+        character_path = catalog.get('character_overlay_path')
+        if not isinstance(character_path, str) or not character_path.strip():
+            raise CloudError('Character overlay is enabled but its asset path is missing')
+        item['character_overlay'] = character_path
     span = verse_span(entry)
     if span:
         item['verse_start'], item['verse_end'] = span
