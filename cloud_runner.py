@@ -1745,7 +1745,7 @@ def choose_scene_cuts(duration, scene_count, word_layers, minimum_segment=6.0):
     return boundaries
 
 
-def item_for(entry, source, background, motion_overlay=None, background_video=None, used_clips=None, used_playlists=None, portrait_backgrounds=False, background_clip_count=3, external_backgrounds=None, platform='youtube'):
+def item_for(entry, source, background, motion_overlay=None, background_video=None, used_clips=None, used_playlists=None, portrait_backgrounds=False, background_clip_count=3, external_backgrounds=None, platform='youtube', character_overlay=None):
     cta_index = int(hashlib.sha256(entry['id'].encode('utf-8')).hexdigest(), 16) % len(bot.CTA_COMMENTS)
     cta = bot.CTA_COMMENTS[cta_index]
     verse_caption = verse_label(entry, arabic=True)
@@ -1792,11 +1792,10 @@ def item_for(entry, source, background, motion_overlay=None, background_video=No
             'cta_description_variant': cta_index,
             'attribution': entry['attribution'], 'rights': entry['rights'],
             'rights_confirmed': True, 'made_for_kids': False}
-    if catalog.get('character_overlay_enabled') is True:
-        character_path = catalog.get('character_overlay_path')
-        if not isinstance(character_path, str) or not character_path.strip():
-            raise CloudError('Character overlay is enabled but its asset path is missing')
-        item['character_overlay'] = character_path
+    if character_overlay:
+        item['character_overlay'] = character_overlay
+        item['background_motion'] = 'real_video' if background_video else None
+        motion_overlay = None
     span = verse_span(entry)
     if span:
         item['verse_start'], item['verse_end'] = span
@@ -2758,7 +2757,10 @@ def run(args, ledger=None, service=None):
             used_clips=used_backgrounds, used_playlists=prior_playlists,
             portrait_backgrounds=(catalog_settings.get('background_orientation') == 'portrait'),
             background_clip_count=background_clip_count,
-            external_backgrounds=background_sources, platform=platform
+            external_backgrounds=background_sources, platform=platform,
+            character_overlay=(catalog_settings.get('character_overlay_path')
+                              if catalog_settings.get('character_overlay_enabled') is True
+                              else None)
         )
 
     try:
