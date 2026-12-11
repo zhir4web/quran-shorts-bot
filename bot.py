@@ -96,6 +96,12 @@ def load_queue(path):
             raise ValueError(f"{key}: description must be text")
         if item.get("background") is not None and not isinstance(item["background"], str):
             raise ValueError(f"{key}: background must be an image path")
+        if item.get("character_overlay") is not None:
+            if (not isinstance(item["character_overlay"], str)
+                    or not item["character_overlay"].strip()):
+                raise ValueError(f"{key}: character_overlay must be an image path")
+            if item["mode"] != "compose":
+                raise ValueError(f"{key}: character_overlay requires compose mode")
         if item.get("background_motion") not in (None, "calm_rain", "premium_motion", "real_video"):
             raise ValueError(f"{key}: unsupported background motion")
         if item.get("background_video") is not None:
@@ -419,6 +425,13 @@ def render(item, base, folder):
         else:
             inputs = ["-f", "lavfi", "-i", "color=c=0x081b21:s=1080x1920:r=30"]
         inputs += ["-ss", start, "-i", str(source)]
+        character_index = None
+        if item.get("character_overlay"):
+            character = (base / item["character_overlay"]).resolve()
+            if not character.is_file():
+                raise FileNotFoundError(f"Character overlay missing: {character}")
+            inputs += ["-loop", "1", "-framerate", "30", "-i", str(character)]
+            character_index = len(inputs)  # input index is assigned below after building the input list
         mapping = ["-map", "0:v:0", "-map", "1:a:0"]
         if item.get("motion_overlay"):
             overlay = (base / item["motion_overlay"]).resolve()
@@ -466,9 +479,29 @@ def render(item, base, folder):
             chains.append(f"[{card_index}:v]format=rgba[card]")
             chains.append(f"[{current}][card]overlay=0:0:format=auto:eof_action=pass[withcard]")
             current = "withcard"
+        if item.get("character_overlay"):
+            character_index = audio_index + 1
+            chains.append(
+                f"[{character_index}:v]format=rgba,scale=-1:1320:flags=lanczos[character]")
+            chains.append(
+                f"[{current}][character]overlay=(W-w)/2:H-h-70:"
+                "format=auto:eof_action=pass[withcharacter]")
+            current = "withcharacter"
         chains.append(f"[{current}]setsar=1[v]")
         mapping = ["-map", "[v]", "-map", f"{audio_index}:a:0"]
         filters = ["-filter_complex", ";".join(chains)]
+    if item.get("character_overlay") and not item.get("background_video"):
+        # Keep the character as a transparent foreground layer; no text or audio is synthesized.
+        character = (base / item["character_overlay"]).resolve()
+        if not character.is_file():
+            raise FileNotFoundError(f"Character overlay missing: {character}")
+        inputs += ["-loop", "1", "-framerate", "30", "-i", str(character)]
+        graph = ("[0:v]scale=1080:1920:force_original_aspect_ratio=decrease,"
+                 "pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=0x081b21,setsar=1[base];"
+                 "[2:v]format=rgba,scale=-1:1320:flags=lanczos[character];"
+                 "[base][character]overlay=(W-w)/2:H-h-70:format=auto:eof_action=pass[v]")
+        filters = ["-filter_complex", graph]
+        mapping = ["-map", "[v]", "-map", "1:a:0"]
     if item.get("background_motion") in ("calm_rain", "premium_motion") and item.get("motion_overlay"):
         # The 3840px rain sheet travels over a 1920px viewport and loops. This
         # creates clearly visible motion while keeping all artwork project-owned.
