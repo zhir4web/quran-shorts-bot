@@ -99,5 +99,8 @@
       "min_audio_seconds": 61,
       "max_audio_seconds": 88
     }
-  }
+  },
+  "character_overlay_enabled": false,
+  "character_overlay_path": "assets/character/zhir_muslim_3d.png",
+  "character_overlay_notes": "Enable only after adding a rights-cleared transparent PNG character asset and reviewing a rendered preview."
 }
