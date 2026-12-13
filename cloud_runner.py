@@ -1307,7 +1307,7 @@ def arabic_font_path():
     return Path(__file__).resolve().parent / 'assets' / 'Amiri-Regular.ttf'
 
 
-def make_card(entry, destination):
+def make_card(entry, destination, character_overlay=False):
     """Render a compact Arabic-only ayah card over the moving background."""
     from PIL import Image, ImageDraw, ImageFilter
     from arabic_text import ArabicText
@@ -1360,7 +1360,8 @@ def make_card(entry, destination):
         verse_size -= 2
 
     panel_left, panel_right = 70, 1010
-    panel_top = (image.height - panel_height) // 2
+    # Reserve the lower third for the persistent 3D character when enabled.
+    panel_top = 140 if character_overlay else (image.height - panel_height) // 2
     panel_bottom = panel_top + panel_height
 
     draw.rounded_rectangle(
@@ -2729,7 +2730,8 @@ def run(args, ledger=None, service=None):
     if custom_clip:
         entry['visual_theme'] = custom_clip['theme']
         custom_background = download_custom_video(custom_clip, workspace / 'custom-background.mp4')
-    card = make_card(entry, workspace / 'background.png')
+    character_enabled = catalog_settings.get('character_overlay_enabled') is True
+    card = make_card(entry, workspace / 'background.png', character_overlay=character_enabled)
     print('Building the fixed Arabic ayah card...', flush=True)
     motion = (None if custom_background or video_background_for(entry) else
               make_motion_overlay(entry, workspace / 'moving-rain.png'))
