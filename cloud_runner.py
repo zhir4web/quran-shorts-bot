@@ -1796,6 +1796,7 @@ def item_for(entry, source, background, motion_overlay=None, background_video=No
     if character_overlay:
         item['character_overlay'] = character_overlay
         item['background_motion'] = 'real_video' if background_video else None
+        item['motion_overlay'] = None
         motion_overlay = None
     span = verse_span(entry)
     if span:
