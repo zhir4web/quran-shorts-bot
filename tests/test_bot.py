@@ -230,8 +230,8 @@ class MediaTests(unittest.TestCase):
 
             args = captured["args"]
             graph = args[args.index("-filter_complex") + 1]
-            self.assertIn("[3:v]format=rgba,scale=-1:1320:flags=lanczos[character]", graph)
-            self.assertIn("overlay=(W-w)/2:H-h-70", graph)
+            self.assertIn("[3:v]format=rgba,scale=-1:900:flags=lanczos[character]", graph)
+            self.assertIn("overlay=(W-w)/2:H-h-20", graph)
             self.assertIn("[withcharacter]", graph)
             self.assertEqual(args[args.index("-map") + 3], "2:a:0")
     def test_real_video_render_uses_full_bleed_portrait_crop_and_persistent_card(self):
