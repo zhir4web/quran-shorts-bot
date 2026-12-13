@@ -1307,7 +1307,7 @@ def arabic_font_path():
     return Path(__file__).resolve().parent / 'assets' / 'Amiri-Regular.ttf'
 
 
-def make_card(entry, destination):
+def make_card(entry, destination, character_overlay=False):
     """Render a compact Arabic-only ayah card over the moving background."""
     from PIL import Image, ImageDraw, ImageFilter
     from arabic_text import ArabicText
@@ -1360,7 +1360,8 @@ def make_card(entry, destination):
         verse_size -= 2
 
     panel_left, panel_right = 70, 1010
-    panel_top = (image.height - panel_height) // 2
+    # Reserve the upper card area when the persistent character is enabled.
+    panel_top = 140 if character_overlay else (image.height - panel_height) // 2
     panel_bottom = panel_top + panel_height
 
     draw.rounded_rectangle(
@@ -1745,7 +1746,7 @@ def choose_scene_cuts(duration, scene_count, word_layers, minimum_segment=6.0):
     return boundaries
 
 
-def item_for(entry, source, background, motion_overlay=None, background_video=None, used_clips=None, used_playlists=None, portrait_backgrounds=False, background_clip_count=3, external_backgrounds=None, platform='youtube'):
+def item_for(entry, source, background, motion_overlay=None, background_video=None, used_clips=None, used_playlists=None, portrait_backgrounds=False, background_clip_count=3, external_backgrounds=None, platform='youtube', character_overlay=None):
     cta_index = int(hashlib.sha256(entry['id'].encode('utf-8')).hexdigest(), 16) % len(bot.CTA_COMMENTS)
     cta = bot.CTA_COMMENTS[cta_index]
     verse_caption = verse_label(entry, arabic=True)
@@ -1792,6 +1793,10 @@ def item_for(entry, source, background, motion_overlay=None, background_video=No
             'cta_description_variant': cta_index,
             'attribution': entry['attribution'], 'rights': entry['rights'],
             'rights_confirmed': True, 'made_for_kids': False}
+    if character_overlay:
+        item['character_overlay'] = character_overlay
+        item['background_motion'] = 'real_video' if background_video else None
+        motion_overlay = None
     span = verse_span(entry)
     if span:
         item['verse_start'], item['verse_end'] = span
@@ -2725,7 +2730,9 @@ def run(args, ledger=None, service=None):
     if custom_clip:
         entry['visual_theme'] = custom_clip['theme']
         custom_background = download_custom_video(custom_clip, workspace / 'custom-background.mp4')
-    card = make_card(entry, workspace / 'background.png')
+    character_enabled = catalog_settings.get('character_overlay_enabled') is True
+    card = (make_card(entry, workspace / 'background.png', character_overlay=True)
+            if character_enabled else make_card(entry, workspace / 'background.png'))
     print('Building the fixed Arabic ayah card...', flush=True)
     motion = (None if custom_background or video_background_for(entry) else
               make_motion_overlay(entry, workspace / 'moving-rain.png'))
@@ -2753,7 +2760,10 @@ def run(args, ledger=None, service=None):
             used_clips=used_backgrounds, used_playlists=prior_playlists,
             portrait_backgrounds=(catalog_settings.get('background_orientation') == 'portrait'),
             background_clip_count=background_clip_count,
-            external_backgrounds=background_sources, platform=platform
+            external_backgrounds=background_sources, platform=platform,
+            character_overlay=(catalog_settings.get('character_overlay_path')
+                              if catalog_settings.get('character_overlay_enabled') is True
+                              else None)
         )
 
     try:
