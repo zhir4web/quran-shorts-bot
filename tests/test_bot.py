@@ -222,10 +222,12 @@ class MediaTests(unittest.TestCase):
                 captured["args"] = args
                 Path(args[-1]).write_bytes(b"rendered")
 
-            with patch.object(bot, "validate_background_source"), \\
-                 patch.object(bot, "run_media", side_effect=fake_media), \\
-                 patch.object(bot, "validate_video"), \\
-                 patch.object(bot, "validate_visible_motion"):
+            with (
+                patch.object(bot, "validate_background_source"),
+                patch.object(bot, "run_media", side_effect=fake_media),
+                patch.object(bot, "validate_video"),
+                patch.object(bot, "validate_visible_motion"),
+            ):
                 bot.render(job, base, base / "character-render")
 
             args = captured["args"]
@@ -249,9 +251,11 @@ class MediaTests(unittest.TestCase):
                 captured["args"] = args
                 Path(args[-1]).write_bytes(b"rendered")
 
-            with patch.object(bot, "run_media", side_effect=fake_media), \\
-                 patch.object(bot, "validate_video"), \\
-                 patch.object(bot, "validate_visible_motion") as motion_check:
+            with (
+                patch.object(bot, "run_media", side_effect=fake_media),
+                patch.object(bot, "validate_video"),
+                patch.object(bot, "validate_visible_motion") as motion_check,
+            ):
                 bot.render(job, base, base / "character-still")
 
             args = captured["args"]
