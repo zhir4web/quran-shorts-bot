@@ -202,6 +202,66 @@ class MediaTests(unittest.TestCase):
                     bot.render(job, base, base / "missing-character")
             media.assert_not_called()
 
+    def test_character_overlay_is_composited_over_reviewed_video(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            (base / "audio.wav").write_bytes(b"audio")
+            background = base / "background.mp4"
+            background.write_bytes(b"video")
+            card = base / "card.png"
+            card.write_bytes(b"card")
+            character = base / "character.png"
+            character.write_bytes(b"transparent-character")
+            job = item()
+            job.update(duration=30, background=str(card), background_video=str(background),
+                       background_motion="real_video", background_orientation="portrait",
+                       character_overlay=str(character))
+            captured = {}
+
+            def fake_media(args):
+                captured["args"] = args
+                Path(args[-1]).write_bytes(b"rendered")
+
+            with patch.object(bot, "validate_background_source"), \\
+                 patch.object(bot, "run_media", side_effect=fake_media), \\
+                 patch.object(bot, "validate_video"), \\
+                 patch.object(bot, "validate_visible_motion"):
+                bot.render(job, base, base / "character-render")
+
+            args = captured["args"]
+            graph = args[args.index("-filter_complex") + 1]
+            self.assertIn("[3:v]format=rgba,scale=-1:900:flags=lanczos[character]", graph)
+            self.assertIn("overlay=(W-w)/2:H-h-20", graph)
+            self.assertIn("[withcharacter]", graph)
+
+    def test_character_overlay_is_composited_over_still_background(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            (base / "audio.wav").write_bytes(b"audio")
+            (base / "background.png").write_bytes(b"background")
+            (base / "character.png").write_bytes(b"transparent-character")
+            job = item()
+            job.update(duration=30, background="background.png",
+                       character_overlay="character.png")
+            captured = {}
+
+            def fake_media(args):
+                captured["args"] = args
+                Path(args[-1]).write_bytes(b"rendered")
+
+            with patch.object(bot, "run_media", side_effect=fake_media), \\
+                 patch.object(bot, "validate_video"), \\
+                 patch.object(bot, "validate_visible_motion") as motion_check:
+                bot.render(job, base, base / "character-still")
+
+            args = captured["args"]
+            graph = args[args.index("-filter_complex") + 1]
+            self.assertIn("[0:v]scale=1080:1920", graph)
+            self.assertIn("[2:v]format=rgba,scale=-1:1320:flags=lanczos[character]", graph)
+            self.assertIn("overlay=(W-w)/2:H-h-70", graph)
+            self.assertEqual(args[args.index("-map") + 3], "1:a:0")
+            motion_check.assert_not_called()
+
     def test_real_video_render_uses_full_bleed_portrait_crop_and_persistent_card(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
