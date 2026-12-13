@@ -2731,7 +2731,8 @@ def run(args, ledger=None, service=None):
         entry['visual_theme'] = custom_clip['theme']
         custom_background = download_custom_video(custom_clip, workspace / 'custom-background.mp4')
     character_enabled = catalog_settings.get('character_overlay_enabled') is True
-    card = make_card(entry, workspace / 'background.png', character_overlay=character_enabled)
+    card = (make_card(entry, workspace / 'background.png', character_overlay=True)
+                     if character_enabled else make_card(entry, workspace / 'background.png'))
     print('Building the fixed Arabic ayah card...', flush=True)
     motion = (None if custom_background or video_background_for(entry) else
               make_motion_overlay(entry, workspace / 'moving-rain.png'))
