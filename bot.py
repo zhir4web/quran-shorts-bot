@@ -483,9 +483,9 @@ def render(item, base, folder):
         if item.get("character_overlay"):
             character_index = audio_index + 1
             chains.append(
-                f"[{character_index}:v]format=rgba,scale=-1:1320:flags=lanczos[character]")
+                f"[{character_index}:v]format=rgba,scale=-1:900:flags=lanczos[character]")
             chains.append(
-                f"[{current}][character]overlay=(W-w)/2:H-h-70:"
+                f"[{current}][character]overlay=(W-w)/2:H-h-20:"
                 "format=auto:eof_action=pass[withcharacter]")
             current = "withcharacter"
         chains.append(f"[{current}]setsar=1[v]")
